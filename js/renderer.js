@@ -285,3 +285,290 @@
       }
 
       // Arena containment border
+      ctx.strokeStyle = "rgba(0, 245, 212, 0.22)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(b.minX, b.minY, b.maxX - b.minX, b.maxY - b.minY);
+
+      // Corner glowing nodes
+      const corners = [
+        [b.minX, b.minY],
+        [b.maxX, b.minY],
+        [b.maxX, b.maxY],
+        [b.minX, b.maxY]
+      ];
+      ctx.fillStyle = `rgba(0, 245, 212, ${0.45 + Math.sin(time * 2) * 0.15})`;
+      corners.forEach(([cx, cy]) => {
+        ctx.beginPath();
+        ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.restore();
+    }
+
+    _drawMushroom(ctx, m, t) {
+      const pal = HUE_PALETTE[m.hue] || HUE_PALETTE.cyan;
+      const sway = Math.sin(t * 1.1) * 0.045;
+      ctx.save();
+      ctx.translate(m.x, m.y);
+      ctx.scale(m.scale, m.inverted ? -m.scale : m.scale);
+      ctx.rotate(sway);
+
+      // Soft aura
+      const aura = ctx.createRadialGradient(0, -34, 4, 0, -34, 52);
+      aura.addColorStop(0, pal.soft);
+      aura.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(0, -34, 52, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Stem
+      ctx.strokeStyle = "rgba(180, 230, 255, 0.28)";
+      ctx.lineWidth = 6;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(6, -18, 0, -32);
+      ctx.stroke();
+
+      // Glowing cap
+      ctx.fillStyle = pal.main;
+      ctx.globalAlpha = 0.42;
+      ctx.beginPath();
+      ctx.ellipse(0, -34, 28, 15, 0, Math.PI, Math.PI * 2);
+      ctx.quadraticCurveTo(18, -26, 0, -28);
+      ctx.quadraticCurveTo(-18, -26, -28, -34);
+      ctx.fill();
+
+      // Cap rim & spots
+      ctx.globalAlpha = 0.78;
+      ctx.strokeStyle = pal.main;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      ctx.fillStyle = "#ffffff";
+      ctx.globalAlpha = 0.55;
+      [-10, 2, 13].forEach((sx, i) => {
+        ctx.beginPath();
+        ctx.arc(sx, -39 - (i === 1 ? 3 : 0), i === 1 ? 2.5 : 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      ctx.restore();
+    }
+
+    _drawHyphaeNetwork(ctx, level, time) {
+      ctx.save();
+      const col = level.collimator;
+      const tgt = level.target;
+
+      // Connect collimator and static bumpers to cavern anchor edges
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "rgba(0, 245, 212, 0.16)";
+      ctx.beginPath();
+      ctx.moveTo(Physics.PLAY_BOUNDS.minX, col.y + 45);
+      ctx.quadraticCurveTo(col.x - 45, col.y + 28, col.x, col.y);
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(56, 249, 154, 0.16)";
+      ctx.beginPath();
+      ctx.moveTo(Physics.PLAY_BOUNDS.maxX, tgt.y - 30);
+      ctx.quadraticCurveTo(tgt.x + 50, tgt.y - 25, tgt.x, tgt.y);
+      ctx.stroke();
+
+      // Animated pulse node traveling into collimator
+      const pulseT = (time * 0.45) % 1;
+      const px = Physics.PLAY_BOUNDS.minX + (col.x - Physics.PLAY_BOUNDS.minX) * pulseT;
+      const py = col.y + 45 * (1 - pulseT);
+      ctx.fillStyle = "rgba(0, 245, 212, 0.65)";
+      ctx.beginPath();
+      ctx.arc(px, py, 3, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    _drawSporePatrolTrack(ctx, sp) {
+      const m = sp.motion;
+      ctx.save();
+      ctx.setLineDash([5, 7]);
+      ctx.strokeStyle = "rgba(247, 37, 133, 0.34)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      if (m.axis === "x") {
+        ctx.moveTo(sp.x - m.amp, sp.y);
+        ctx.lineTo(sp.x + m.amp, sp.y);
+      } else if (m.axis === "y") {
+        ctx.moveTo(sp.x, sp.y - m.amp);
+        ctx.lineTo(sp.x, sp.y + m.amp);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    _drawCollimator(ctx, col, isSelected, isHovered, showGuides, time) {
+      ctx.save();
+      ctx.translate(col.x, col.y);
+
+      // Outer interactive ring highlight
+      const ringRadius = col.radius + 14;
+      ctx.beginPath();
+      ctx.arc(0, 0, ringRadius, 0, Math.PI * 2);
+      ctx.strokeStyle = isSelected
+        ? "rgba(0, 245, 212, 0.85)"
+        : isHovered
+          ? "rgba(0, 245, 212, 0.55)"
+          : "rgba(0, 245, 212, 0.25)";
+      ctx.lineWidth = isSelected ? 2.5 : 1.5;
+      ctx.setLineDash([8, 6]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Rotate to emission angle
+      ctx.rotate(col.angle);
+
+      // Soft core aura
+      const aura = ctx.createRadialGradient(0, 0, 6, 0, 0, col.radius * 1.6);
+      aura.addColorStop(0, "rgba(0, 245, 212, 0.45)");
+      aura.addColorStop(1, "rgba(0, 245, 212, 0)");
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(0, 0, col.radius * 1.6, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Main fungal-brass core housing
+      ctx.fillStyle = "#0a1c2e";
+      ctx.strokeStyle = "#00f5d4";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, col.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner spinning hyphae pattern
+      ctx.save();
+      ctx.rotate(time * 0.5);
+      ctx.strokeStyle = "rgba(56, 249, 154, 0.45)";
+      ctx.lineWidth = 1.5;
+      for (let i = 0; i < 6; i++) {
+        ctx.rotate(Math.PI / 3);
+        ctx.beginPath();
+        ctx.moveTo(6, 0);
+        ctx.quadraticCurveTo(16, 8, col.radius - 5, 0);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Parallel Emitter Nozzles
+      const beamCount = col.beamCount || 3;
+      const spacing = col.spacing || 22;
+      for (let i = 0; i < beamCount; i++) {
+        const ly = (i - (beamCount - 1) * 0.5) * spacing;
+        ctx.fillStyle = "#0f2e47";
+        ctx.strokeStyle = "#4cc9f0";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.roundRect(col.radius - 8, ly - 5, 16, 10, 3);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#00f5d4";
+        ctx.beginPath();
+        ctx.arc(col.radius + 7, ly, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Aim handle grip on front rim
+      ctx.fillStyle = isSelected || isHovered ? "#ffffff" : "#00f5d4";
+      ctx.beginPath();
+      ctx.arc(ringRadius, 0, isSelected ? 6.5 : 5, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (showGuides && (isSelected || isHovered)) {
+        ctx.strokeStyle = "rgba(0, 245, 212, 0.35)";
+        ctx.setLineDash([4, 6]);
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(col.radius + 10, 0);
+        ctx.lineTo(col.radius + 95, 0);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    _drawBumper(ctx, bumper, isSelected, isHovered, showGuides, time) {
+      const ep = Physics.getBumperEndpoints(bumper);
+      const nx = -Math.sin(bumper.angle);
+      const ny = Math.cos(bumper.angle);
+
+      ctx.save();
+
+      // Selection / hover halo
+      if (bumper.movable && (isSelected || isHovered)) {
+        ctx.strokeStyle = isSelected ? "rgba(56, 249, 154, 0.45)" : "rgba(0, 245, 212, 0.28)";
+        ctx.lineWidth = 14;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(ep.ax, ep.ay);
+        ctx.lineTo(ep.bx, ep.by);
+        ctx.stroke();
+      }
+
+      // Normal reflection guide if enabled & selected
+      if (showGuides && isSelected) {
+        ctx.save();
+        ctx.strokeStyle = "rgba(56, 249, 154, 0.45)";
+        ctx.setLineDash([4, 5]);
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(bumper.x - nx * 42, bumper.y - ny * 42);
+        ctx.lineTo(bumper.x + nx * 42, bumper.y + ny * 42);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Main crystal wall body
+      const baseColor = bumper.movable ? "#38f99a" : "#4cc9f0";
+      ctx.lineCap = "round";
+
+      // Backing dark chitin bar
+      ctx.strokeStyle = bumper.movable ? "#0b2c2a" : "#13223b";
+      ctx.lineWidth = 12;
+      ctx.beginPath();
+      ctx.moveTo(ep.ax, ep.ay);
+      ctx.lineTo(ep.bx, ep.by);
+      ctx.stroke();
+
+      // Glowing mirror edge
+      ctx.strokeStyle = baseColor;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(ep.ax, ep.ay);
+      ctx.lineTo(ep.bx, ep.by);
+      ctx.stroke();
+
+      // Crisp specular white thread
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.8)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(ep.ax, ep.ay);
+      ctx.lineTo(ep.bx, ep.by);
+      ctx.stroke();
+
+      if (bumper.movable) {
+        // End rotation grips
+        [
+          [ep.ax, ep.ay],
+          [ep.bx, ep.by]
+        ].forEach(([gx, gy]) => {
+          ctx.fillStyle = "#061b1c";
+          ctx.strokeStyle = isSelected ? "#ffffff" : "#38f99a";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(gx, gy, 8.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = "#38f99a";
+          ctx.beginPath();
