@@ -1,4 +1,4 @@
-﻿(function (global) {
+(function (global) {
   "use strict";
 
   const Physics = global.MyceliumPhysics;
@@ -572,3 +572,290 @@
 
           ctx.fillStyle = "#38f99a";
           ctx.beginPath();
+          ctx.arc(gx, gy, 3, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // Center drag gem
+        const pulse = 1 + Math.sin(time * 3.5) * 0.08;
+        ctx.fillStyle = isSelected ? "#ffffff" : "#00f5d4";
+        ctx.strokeStyle = "#04161a";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(bumper.x, bumper.y, 9.5 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        // Static anchor brackets
+        [
+          [ep.ax, ep.ay],
+          [ep.bx, ep.by]
+        ].forEach(([ax, ay]) => {
+          ctx.fillStyle = "#192d4a";
+          ctx.strokeStyle = "#4cc9f0";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.rect(ax - 5, ay - 5, 10, 10);
+          ctx.fill();
+          ctx.stroke();
+        });
+      }
+
+      ctx.restore();
+    }
+
+    _drawDormantSpore(ctx, x, y, r, isMoving, t) {
+      ctx.save();
+      ctx.translate(x, y);
+
+      const pulse = 1 + Math.sin(t * (isMoving ? 4.2 : 2.2)) * 0.05;
+      const outerR = r * 1.45 * pulse;
+
+      // Warning magenta-violet halo
+      const aura = ctx.createRadialGradient(0, 0, r * 0.3, 0, 0, outerR);
+      aura.addColorStop(0, isMoving ? "rgba(247, 37, 133, 0.35)" : "rgba(181, 23, 158, 0.3)");
+      aura.addColorStop(1, "rgba(181, 23, 158, 0)");
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(0, 0, outerR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Organic lumpy spore pod
+      ctx.beginPath();
+      const lobes = 10;
+      for (let i = 0; i <= lobes; i++) {
+        const ang = (i / lobes) * Math.PI * 2;
+        const wobble = 1 + Math.sin(ang * 3 + t * 1.8) * 0.06;
+        const px = Math.cos(ang) * r * wobble;
+        const py = Math.sin(ang) * r * wobble;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+
+      const bodyGrad = ctx.createRadialGradient(-r * 0.25, -r * 0.25, 4, 0, 0, r);
+      bodyGrad.addColorStop(0, isMoving ? "#6a1b5b" : "#44174e");
+      bodyGrad.addColorStop(1, "#1a0a24");
+      ctx.fillStyle = bodyGrad;
+      ctx.fill();
+
+      ctx.strokeStyle = isMoving ? "#ff4d6d" : "#c77dff";
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+
+      // Dormant spore nucleus spots
+      ctx.fillStyle = isMoving ? "rgba(255, 190, 11, 0.6)" : "rgba(199, 125, 255, 0.45)";
+      for (let i = 0; i < 4; i++) {
+        const ang = i * 1.57 + t * 0.35;
+        ctx.beginPath();
+        ctx.arc(Math.cos(ang) * r * 0.42, Math.sin(ang) * r * 0.42, r * 0.14, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    _drawTargetAperture(ctx, target, trace, lockProgress, time, victoryAnim) {
+      const geom = Physics.getTargetGeometry(target);
+      const aligned = trace ? trace.alignedCount : 0;
+      const total = trace ? trace.totalBeams : 3;
+      const allAligned = aligned === total && total > 0;
+
+      ctx.save();
+
+      // Outer resonance glow
+      const glowR = target.width * (0.75 + lockProgress * 0.35 + (victoryAnim ? 0.45 : 0));
+      const glow = ctx.createRadialGradient(target.x, target.y, 10, target.x, target.y, glowR);
+      glow.addColorStop(0, allAligned ? "rgba(56, 249, 154, 0.42)" : "rgba(0, 245, 212, 0.22)");
+      glow.addColorStop(1, "rgba(0, 245, 212, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(target.x, target.y, glowR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Draw rear shielded housing
+      ctx.fillStyle = "#0a1c2e";
+      ctx.strokeStyle = allAligned ? "#38f99a" : "#4cc9f0";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(geom.front.ax, geom.front.ay);
+      ctx.lineTo(geom.housing[0].bx, geom.housing[0].by);
+      ctx.lineTo(geom.housing[1].bx, geom.housing[1].by);
+      ctx.lineTo(geom.front.bx, geom.front.by);
+      ctx.stroke();
+      ctx.fill();
+
+      // Active front aperture slit
+      ctx.strokeStyle = allAligned ? "#ffffff" : "#00f5d4";
+      ctx.lineWidth = allAligned ? 6 : 4;
+      ctx.beginPath();
+      ctx.moveTo(geom.front.ax, geom.front.ay);
+      ctx.lineTo(geom.front.bx, geom.front.by);
+      ctx.stroke();
+
+      // 3 Receptor crystal nodes along the aperture mouth
+      const hitUs = trace
+        ? trace.beams.filter((b) => b.hitTarget).map((b) => b.targetU)
+        : [];
+      const litSlots = new Set(hitUs.map((u) => Math.min(total - 1, Math.floor(u * total))));
+
+      for (let i = 0; i < total; i++) {
+        const slotU = (i + 0.5) / total;
+        const rx = geom.front.ax + (geom.front.bx - geom.front.ax) * slotU;
+        const ry = geom.front.ay + (geom.front.by - geom.front.ay) * slotU;
+        const lit = litSlots.has(i);
+
+        ctx.fillStyle = lit ? "#38f99a" : "rgba(15, 36, 58, 0.9)";
+        ctx.strokeStyle = lit ? "#ffffff" : "rgba(0, 245, 212, 0.45)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(rx - geom.nx * 12, ry - geom.ny * 12, lit ? 7 : 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Hit markers right on the aperture slit where beams enter
+      hitUs.forEach((u) => {
+        const hx = geom.front.ax + (geom.front.bx - geom.front.ax) * u;
+        const hy = geom.front.ay + (geom.front.by - geom.front.ay) * u;
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(hx, hy, 5 + Math.sin(time * 8) * 1.2, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Lock progress circular arc around aperture center
+      if (lockProgress > 0.01) {
+        ctx.strokeStyle = "#38f99a";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(
+          target.x - geom.nx * 12,
+          target.y - geom.ny * 12,
+          target.width * 0.56,
+          -Math.PI / 2,
+          -Math.PI / 2 + Math.PI * 2 * lockProgress
+        );
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    _drawBeams(ctx, trace, time, victoryAnim) {
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+
+      const beamColors = ["#00f5d4", "#38f99a", "#4cc9f0", "#c77dff"];
+
+      trace.beams.forEach((beam, idx) => {
+        const color = beam.hitTarget
+          ? "#38f99a"
+          : beam.directBlocked
+            ? "#ffbe0b"
+            : beamColors[idx % beamColors.length];
+
+        // 1. Outer soft neon beam glow
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.strokeStyle = color;
+        ctx.globalAlpha = victoryAnim ? 0.52 : 0.28;
+        ctx.lineWidth = victoryAnim ? 14 : 10;
+        ctx.beginPath();
+        beam.segments.forEach((seg, sIdx) => {
+          if (sIdx === 0) ctx.moveTo(seg.x1, seg.y1);
+          ctx.lineTo(seg.x2, seg.y2);
+        });
+        ctx.stroke();
+
+        // 2. Crisp mid core
+        ctx.globalAlpha = 0.85;
+        ctx.lineWidth = 3.2;
+        ctx.stroke();
+
+        // 3. White-hot center filament
+        ctx.strokeStyle = "#ffffff";
+        ctx.globalAlpha = 0.9;
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        // 4. Flowing light particles showing beam direction in real time
+        let distCursor = (time * 210 + idx * 19) % 44;
+        beam.segments.forEach((seg) => {
+          const dx = seg.x2 - seg.x1;
+          const dy = seg.y2 - seg.y1;
+          const len = Math.hypot(dx, dy);
+          if (len < 1) return;
+
+          let d = distCursor;
+          while (d < len) {
+            const px = seg.x1 + (dx / len) * d;
+            const py = seg.y1 + (dy / len) * d;
+            ctx.fillStyle = "#ffffff";
+            ctx.globalAlpha = 0.92;
+            ctx.beginPath();
+            ctx.arc(px, py, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+            d += 44;
+          }
+          distCursor = (d - len) % 44;
+
+          // Impact node flare at segment end
+          if (seg.kind === "bumper") {
+            ctx.fillStyle = "#ffffff";
+            ctx.globalAlpha = 0.85;
+            ctx.beginPath();
+            ctx.arc(seg.x2, seg.y2, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (seg.kind === "spore") {
+            ctx.fillStyle = "#ff4d6d";
+            ctx.globalAlpha = 0.75;
+            ctx.beginPath();
+            ctx.arc(seg.x2, seg.y2, 5.5 + Math.sin(time * 12) * 1.5, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (seg.kind === "targetFront" && beam.directBlocked) {
+            ctx.fillStyle = "#ffbe0b";
+            ctx.globalAlpha = 0.85;
+            ctx.beginPath();
+            ctx.arc(seg.x2, seg.y2, 6, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        });
+      });
+
+      ctx.restore();
+    }
+
+    _drawAmbientParticles(ctx, time) {
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      for (let i = 0; i < this.ambientSpores.length; i++) {
+        const p = this.ambientSpores[i];
+        const alpha = 0.25 + 0.3 * Math.sin(time * 1.5 + p.phase);
+        ctx.fillStyle = p.hue;
+        ctx.globalAlpha = Math.max(0.08, alpha);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    _drawBurstParticles(ctx) {
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      for (let i = 0; i < this.burstParticles.length; i++) {
+        const b = this.burstParticles[i];
+        const alpha = Math.max(0, 1 - b.life / b.maxLife);
+        ctx.fillStyle = b.color;
+        ctx.globalAlpha = alpha;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.r * alpha + 0.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  global.MyceliumRenderer = GameRenderer;
+})(window);
