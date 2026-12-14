@@ -1,9 +1,9 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Mycelium Collimator â€” Bioluminescent Puzzle</title>
+  <title>Mycelium Collimator — Bioluminescent Puzzle</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
@@ -59,7 +59,7 @@
         </div>
 
         <div class="menu-footer-note">
-          <span>Controls: Drag &amp; Rotate Crystal Bumpers Â· Aim Collimator Â· Keyboard Fine-Tune</span>
+          <span>Controls: Drag &amp; Rotate Crystal Bumpers · Aim Collimator · Keyboard Fine-Tune</span>
         </div>
       </div>
     </section>
@@ -153,3 +153,159 @@
             <button id="btn-rotate-cw" class="btn btn-chip" type="button" title="Rotate Clockwise (E / Right)">+2&deg; &#8635;</button>
           </div>
           <span class="control-hint desktop-only">Drag body to move &middot; Drag end-nodes to rotate &middot; Scroll/Q/E fine-tune</span>
+        </div>
+      </footer>
+    </section>
+
+    <!-- ==================== MODAL: HOW TO PLAY ==================== -->
+    <section id="modal-howto" class="screen modal-backdrop" role="dialog" aria-modal="true" aria-label="How to Play">
+      <div class="modal-card glass-panel">
+        <header class="modal-header">
+          <h2 class="panel-title">How to Play</h2>
+          <button id="btn-howto-close" class="btn btn-icon btn-sm" type="button" aria-label="Close">&times;</button>
+        </header>
+        <div class="howto-grid">
+          <div class="howto-item">
+            <div class="howto-badge cyan">1</div>
+            <div>
+              <h3>Aim the Hyphae Collimator</h3>
+              <p>Click and drag the glowing collimator ring on the left (or use <strong>Arrow Keys / Q &amp; E</strong>) to steer all parallel sporelight beams.</p>
+            </div>
+          </div>
+          <div class="howto-item">
+            <div class="howto-badge green">2</div>
+            <div>
+              <h3>Bounce Off Crystal Bumpers</h3>
+              <p>Drag a movable bumper's <strong>center crystal</strong> to reposition it, and drag its <strong>outer end-grips</strong> (or scroll) to angle reflections.</p>
+            </div>
+          </div>
+          <div class="howto-item">
+            <div class="howto-badge purple">3</div>
+            <div>
+              <h3>Indirect Reflections Only</h3>
+              <p>Beams must enter the Target Aperture after the required number of bounces. Direct beams are rejected by the aperture shield.</p>
+            </div>
+          </div>
+          <div class="howto-item">
+            <div class="howto-badge amber">4</div>
+            <div>
+              <h3>Avoid Dormant Spores</h3>
+              <p>Dormant spore clusters absorb your rays on contact. In <strong>Level 2</strong>, watch for patrolling spore hazards and beat the countdown!</p>
+            </div>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button id="btn-howto-ok" class="btn btn-primary" type="button">Got It</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== MODAL: SETTINGS ==================== -->
+    <section id="modal-settings" class="screen modal-backdrop" role="dialog" aria-modal="true" aria-label="Settings">
+      <div class="modal-card glass-panel modal-card--sm">
+        <header class="modal-header">
+          <h2 class="panel-title">Settings</h2>
+          <button id="btn-settings-close" class="btn btn-icon btn-sm" type="button" aria-label="Close">&times;</button>
+        </header>
+        <div class="settings-list">
+          <label class="setting-row">
+            <span>Sound &amp; Atmospheric Music</span>
+            <input id="toggle-audio" type="checkbox" checked />
+          </label>
+          <label class="setting-row">
+            <span>Master Volume</span>
+            <input id="slider-volume" type="range" min="0" max="100" value="70" />
+          </label>
+          <label class="setting-row">
+            <span>Show Reflection Guides</span>
+            <input id="toggle-guides" type="checkbox" checked />
+          </label>
+          <div class="setting-row setting-row--danger">
+            <span>Reset Saved Progress</span>
+            <button id="btn-reset-progress" class="btn btn-danger btn-sm" type="button">Reset</button>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button id="btn-settings-ok" class="btn btn-primary" type="button">Done</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== MODAL: PAUSE ==================== -->
+    <section id="screen-pause" class="screen modal-backdrop" role="dialog" aria-modal="true" aria-label="Paused">
+      <div class="modal-card glass-panel modal-card--sm">
+        <p class="eyebrow">Collimator Suspended</p>
+        <h2 class="panel-title">Game Paused</h2>
+        <div class="modal-stack-actions">
+          <button id="btn-pause-resume" class="btn btn-primary" type="button">Resume</button>
+          <button id="btn-pause-restart" class="btn btn-secondary" type="button">Restart Level</button>
+          <button id="btn-pause-howto" class="btn btn-secondary" type="button">How to Play</button>
+          <button id="btn-pause-levels" class="btn btn-secondary" type="button">Level Select</button>
+          <button id="btn-pause-menu" class="btn btn-ghost" type="button">Main Menu</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== MODAL: VICTORY ==================== -->
+    <section id="screen-victory" class="screen modal-backdrop" role="dialog" aria-modal="true" aria-label="Level Complete">
+      <div class="modal-card glass-panel victory-card">
+        <div class="victory-crest" aria-hidden="true">&#10022;</div>
+        <p class="eyebrow" id="victory-eyebrow">Aperture Resonance Achieved</p>
+        <h2 class="panel-title" id="victory-title">Level Complete!</h2>
+        <p class="victory-message" id="victory-message">
+          All parallel sporelight rays synchronized into the target aperture.
+        </p>
+
+        <div class="stats-grid">
+          <div class="stat-box">
+            <span class="stat-label">SCORE</span>
+            <span id="victory-score" class="stat-big">1,250</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">TIME</span>
+            <span id="victory-time" class="stat-big">00:24</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">BOUNCES</span>
+            <span id="victory-bounces" class="stat-big">2</span>
+          </div>
+        </div>
+
+        <div class="modal-stack-actions">
+          <button id="btn-victory-next" class="btn btn-primary" type="button">Next Level &rarr;</button>
+          <div class="menu-secondary-row">
+            <button id="btn-victory-replay" class="btn btn-secondary" type="button">Replay</button>
+            <button id="btn-victory-levels" class="btn btn-secondary" type="button">Levels</button>
+          </div>
+          <button id="btn-victory-menu" class="btn btn-ghost" type="button">Main Menu</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== MODAL: GAME OVER ==================== -->
+    <section id="screen-gameover" class="screen modal-backdrop" role="dialog" aria-modal="true" aria-label="Game Over">
+      <div class="modal-card glass-panel gameover-card">
+        <div class="gameover-crest" aria-hidden="true">&#9888;</div>
+        <p class="eyebrow eyebrow--danger">Bioluminescent Surge Depleted</p>
+        <h2 class="panel-title">Signal Lost</h2>
+        <p class="victory-message">
+          The countdown expired before the parallel beams could stabilize inside the deep mycelium aperture.
+        </p>
+        <div class="modal-stack-actions">
+          <button id="btn-gameover-retry" class="btn btn-primary" type="button">Retry Level</button>
+          <button id="btn-gameover-levels" class="btn btn-secondary" type="button">Level Select</button>
+          <button id="btn-gameover-menu" class="btn btn-ghost" type="button">Main Menu</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Modular Game Scripts (compatible with both file:// and HTTP servers) -->
+  <script src="js/audio.js"></script>
+  <script src="js/physics.js"></script>
+  <script src="js/levels.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
