@@ -1,4 +1,4 @@
-﻿(function (global) {
+(function (global) {
   "use strict";
 
   const WORLD_WIDTH = 1280;
@@ -195,3 +195,200 @@
     const perpY = dirX;
     const muzzleOffset = collimator.radius + 6;
 
+    const targetGeom = getTargetGeometry(target);
+    const activeSpores = spores.map((s) => {
+      const pos = getSporePosition(s, simTime);
+      return { x: pos.x, y: pos.y, r: s.r, moving: Boolean(s.motion) };
+    });
+
+    const bumperSegs = bumpers.map((b, idx) => {
+      const ep = getBumperEndpoints(b);
+      return { id: b.id, idx, ax: ep.ax, ay: ep.ay, bx: ep.bx, by: ep.by, movable: b.movable };
+    });
+
+    const beams = [];
+    let alignedCount = 0;
+    let maxBounces = 0;
+    let anyDirectBlocked = false;
+    let anySporeHit = false;
+
+    for (let bIdx = 0; bIdx < beamCount; bIdx++) {
+      const lateral = (bIdx - (beamCount - 1) * 0.5) * spacing;
+      let ox = collimator.x + dirX * muzzleOffset + perpX * lateral;
+      let oy = collimator.y + dirY * muzzleOffset + perpY * lateral;
+      let dx = dirX;
+      let dy = dirY;
+
+      const segments = [];
+      let bounces = 0;
+      let hitTarget = false;
+      let targetU = 0.5;
+      let directBlocked = false;
+      let hitSpore = false;
+      let endReason = "wall";
+
+      for (let step = 0; step <= MAX_BOUNCES; step++) {
+        let closest = null;
+
+        // 1. Check bumpers
+        for (let i = 0; i < bumperSegs.length; i++) {
+          const seg = bumperSegs[i];
+          const hit = intersectRaySegment(ox, oy, dx, dy, seg.ax, seg.ay, seg.bx, seg.by);
+          if (hit && (!closest || hit.t < closest.t)) {
+            closest = { kind: "bumper", hit, bumperIdx: i };
+          }
+        }
+
+        // 2. Check dormant / moving spores
+        for (let i = 0; i < activeSpores.length; i++) {
+          const sp = activeSpores[i];
+          const hit = intersectRayCircle(ox, oy, dx, dy, sp.x, sp.y, sp.r);
+          if (hit && (!closest || hit.t < closest.t)) {
+            closest = { kind: "spore", hit, sporeIdx: i };
+          }
+        }
+
+        // 3. Check target aperture front opening
+        const fHit = intersectRaySegment(
+          ox,
+          oy,
+          dx,
+          dy,
+          targetGeom.front.ax,
+          targetGeom.front.ay,
+          targetGeom.front.bx,
+          targetGeom.front.by
+        );
+        if (fHit && (!closest || fHit.t < closest.t)) {
+          closest = { kind: "targetFront", hit: fHit };
+        }
+
+        // 4. Check target rear housing walls
+        for (let i = 0; i < targetGeom.housing.length; i++) {
+          const hSeg = targetGeom.housing[i];
+          const hHit = intersectRaySegment(ox, oy, dx, dy, hSeg.ax, hSeg.ay, hSeg.bx, hSeg.by);
+          if (hHit && (!closest || hHit.t < closest.t)) {
+            closest = { kind: "targetHousing", hit: hHit };
+          }
+        }
+
+        // 5. Check arena bounds
+        const wHit = intersectWorldBounds(ox, oy, dx, dy);
+        if (wHit && (!closest || wHit.t < closest.t)) {
+          closest = { kind: "wall", hit: wHit };
+        }
+
+        if (!closest) {
+          segments.push({ x1: ox, y1: oy, x2: ox + dx * 1600, y2: oy + dy * 1600, kind: "void" });
+          endReason = "void";
+          break;
+        }
+
+        const { kind, hit } = closest;
+        segments.push({
+          x1: ox,
+          y1: oy,
+          x2: hit.x,
+          y2: hit.y,
+          nx: hit.nx,
+          ny: hit.ny,
+          kind
+        });
+
+        if (kind === "bumper") {
+          if (bounces >= MAX_BOUNCES) {
+            endReason = "maxBounces";
+            break;
+          }
+          bounces += 1;
+          const dot = dx * hit.nx + dy * hit.ny;
+          const rx = dx - 2 * dot * hit.nx;
+          const ry = dy - 2 * dot * hit.ny;
+          const rLen = Math.hypot(rx, ry) || 1;
+          dx = rx / rLen;
+          dy = ry / rLen;
+          ox = hit.x + dx * 0.6;
+          oy = hit.y + dy * 0.6;
+          endReason = "maxBounces";
+          continue;
+        }
+
+        if (kind === "targetFront") {
+          const facingDot = dx * targetGeom.nx + dy * targetGeom.ny;
+          if (facingDot < -0.15) {
+            if (bounces >= minBounces) {
+              hitTarget = true;
+              targetU = hit.u;
+              endReason = "target";
+            } else {
+              directBlocked = true;
+              anyDirectBlocked = true;
+              endReason = "directBlocked";
+            }
+          } else {
+            endReason = "housing";
+          }
+          break;
+        }
+
+        if (kind === "spore") {
+          hitSpore = true;
+          anySporeHit = true;
+          endReason = "spore";
+          break;
+        }
+
+        endReason = kind;
+        break;
+      }
+
+      if (hitTarget) alignedCount += 1;
+      if (bounces > maxBounces) maxBounces = bounces;
+
+      beams.push({
+        index: bIdx,
+        segments,
+        bounces,
+        hitTarget,
+        targetU,
+        directBlocked,
+        hitSpore,
+        endReason
+      });
+    }
+
+    return {
+      beams,
+      alignedCount,
+      totalBeams: beamCount,
+      maxBounces,
+      anyDirectBlocked,
+      anySporeHit,
+      activeSpores
+    };
+  }
+
+  function distPointToSegment(px, py, ax, ay, bx, by) {
+    const abx = bx - ax;
+    const aby = by - ay;
+    const lenSq = abx * abx + aby * aby;
+    if (lenSq < 1e-6) return Math.hypot(px - ax, py - ay);
+    const t = clamp(((px - ax) * abx + (py - ay) * aby) / lenSq, 0, 1);
+    const cx = ax + abx * t;
+    const cy = ay + aby * t;
+    return Math.hypot(px - cx, py - cy);
+  }
+
+  global.MyceliumPhysics = {
+    WORLD_WIDTH,
+    WORLD_HEIGHT,
+    PLAY_BOUNDS,
+    clamp,
+    normalizeAngle,
+    getBumperEndpoints,
+    getTargetGeometry,
+    getSporePosition,
+    traceAllBeams,
+    distPointToSegment
+  };
+})(window);
