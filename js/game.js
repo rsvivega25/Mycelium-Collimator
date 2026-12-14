@@ -291,3 +291,296 @@
         this.el.modalHowto.classList.remove("screen--active");
         this.el.modalHowto.setAttribute("aria-hidden", "true");
       } else if (modalName === "settings") {
+        this.el.modalSettings.classList.remove("screen--active");
+        this.el.modalSettings.setAttribute("aria-hidden", "true");
+      }
+      if (this.returnModalScreen === "paused") {
+        this.el.screenPause.classList.add("screen--active");
+        this.el.screenPause.setAttribute("aria-hidden", "false");
+      }
+      if (this.modalReturnFocus && this.modalReturnFocus.isConnected) {
+        this.modalReturnFocus.focus();
+      }
+      this.modalReturnFocus = null;
+    }
+
+    renderLevelCards() {
+      const progress = Levels.loadProgress();
+      const grid = this.el.levelCardsGrid;
+      grid.innerHTML = "";
+
+      Levels.LEVELS.forEach((lvl) => {
+        const unlocked = lvl.id <= progress.unlockedLevel;
+        const stat = progress.stats[lvl.id];
+
+        const card = document.createElement("article");
+        card.className = "level-card" + (unlocked ? "" : " level-card--locked");
+
+        const bestMeta = stat && stat.completed
+          ? `<span>Best Score: ${stat.bestScore}</span><span>Best Time: ${this._formatTime(stat.bestTime)}</span>`
+          : `<span>${lvl.timeLimit ? `Timer: ${lvl.timeLimit}s` : "No Time Limit"}</span><span>Min ${lvl.minBounces} Bounce${lvl.minBounces > 1 ? "s" : ""}</span>`;
+
+        card.innerHTML = `
+          <div>
+            <div class="level-card-top">
+              <span class="level-num">${lvl.code}</span>
+              <span class="difficulty-badge ${lvl.difficultyClass}">${lvl.difficulty}</span>
+            </div>
+            <h3 style="margin-top: 8px;">${lvl.name}</h3>
+            <p style="margin-top: 8px;">${lvl.description}</p>
+          </div>
+          <div>
+            <div class="level-meta" style="margin-bottom: 14px;">
+              ${bestMeta}
+            </div>
+            <button class="btn ${unlocked ? "btn-primary" : "btn-ghost"} level-play-btn" type="button" ${unlocked ? "" : "disabled"} style="width: 100%;">
+              ${unlocked ? (stat && stat.completed ? "Replay Sector" : "Enter Sector") : "Locked â€” Complete Level 1"}
+            </button>
+          </div>
+        `;
+
+        if (unlocked) {
+          const btn = card.querySelector(".level-play-btn");
+          btn.addEventListener("click", () => {
+            Audio.playClick();
+            this.startLevel(lvl.id);
+          });
+        }
+        grid.appendChild(card);
+      });
+    }
+
+    startLevel(levelId) {
+      Audio.init();
+      this.level = Levels.cloneLevelState(levelId);
+      this.selectedId = "collimator";
+      this.hoverId = null;
+      this.dragState = null;
+
+      this.simTime = 0;
+      this.elapsedTime = 0;
+      this.remainingTime = this.level.timeLimit ? this.level.timeLimit : 0;
+      this.lockTimer = 0;
+      this.victoryAnimTimer = 0;
+      this.inVictoryAnim = false;
+      this.prevAlignedCount = 0;
+
+      // Setup HUD header
+      this.el.hudLevelTag.textContent = this.level.code;
+      this.el.hudLevelName.textContent = this.level.name;
+      this.el.hudTimerLabel.textContent = this.level.timeLimit ? "COUNTDOWN" : "ELAPSED";
+      this.el.hudBounceInfo.textContent = `Min ${this.level.minBounces}`;
+      this.el.hudTimerBox.classList.remove("hud-timer--urgent");
+      this._rebuildBeamPips(this.level.collimator.beamCount);
+      this._updateSelectedLabel();
+
+      this.showScreen("gameplay");
+      this.trace = Physics.traceAllBeams({
+        collimator: this.level.collimator,
+        bumpers: this.level.bumpers,
+        spores: this.level.spores,
+        target: this.level.target,
+        minBounces: this.level.minBounces,
+        simTime: this.simTime
+      });
+      this._updateHud();
+    }
+
+    _rebuildBeamPips(count) {
+      this.el.hudBeamPips.innerHTML = "";
+      for (let i = 0; i < count; i++) {
+        const pip = document.createElement("span");
+        pip.className = "beam-pip";
+        this.el.hudBeamPips.appendChild(pip);
+      }
+    }
+
+    togglePause() {
+      if (this.screen === "gameplay" && !this.inVictoryAnim) {
+        this.showScreen("paused");
+      } else if (this.screen === "paused") {
+        this.el.modalHowto.classList.remove("screen--active");
+        this.showScreen("gameplay");
+      }
+    }
+
+    _bindCanvasEvents() {
+      this.canvas.addEventListener("pointerdown", (e) => {
+        if (this.screen !== "gameplay" || this.inVictoryAnim || !this.level) return;
+        Audio.init();
+        const pt = this.renderer.screenToWorld(e.clientX, e.clientY);
+        const hit = this._hitTestWorld(pt.x, pt.y);
+        if (!hit) return;
+
+        this.canvas.setPointerCapture(e.pointerId);
+        this.selectedId = hit.id;
+        this._updateSelectedLabel();
+
+        if (hit.type === "collimator") {
+          this.dragState = { type: "collimator", id: "collimator" };
+          this._aimCollimatorAt(pt.x, pt.y);
+        } else if (hit.type === "bumperRotate") {
+          this.dragState = { type: "bumperRotate", id: hit.id, endSign: hit.endSign };
+          this._rotateBumperToward(hit.bumper, pt.x, pt.y, hit.endSign);
+        } else if (hit.type === "bumperMove") {
+          this.dragState = {
+            type: "bumperMove",
+            id: hit.id,
+            offsetX: hit.bumper.x - pt.x,
+            offsetY: hit.bumper.y - pt.y
+          };
+        }
+        Audio.playClick();
+      });
+
+      this.canvas.addEventListener("pointermove", (e) => {
+        if (this.screen !== "gameplay" || !this.level) return;
+        const pt = this.renderer.screenToWorld(e.clientX, e.clientY);
+
+        if (this.dragState && !this.inVictoryAnim) {
+          if (this.dragState.type === "collimator") {
+            this._aimCollimatorAt(pt.x, pt.y);
+          } else if (this.dragState.type === "bumperRotate") {
+            const bumper = this.level.bumpers.find((b) => b.id === this.dragState.id);
+            if (bumper) this._rotateBumperToward(bumper, pt.x, pt.y, this.dragState.endSign);
+          } else if (this.dragState.type === "bumperMove") {
+            const bumper = this.level.bumpers.find((b) => b.id === this.dragState.id);
+            if (bumper) this._moveBumperTo(bumper, pt.x + this.dragState.offsetX, pt.y + this.dragState.offsetY);
+          }
+          return;
+        }
+
+        const hit = this._hitTestWorld(pt.x, pt.y);
+        this.hoverId = hit ? hit.id : null;
+        if (!hit) this.canvas.style.cursor = "default";
+        else if (hit.type === "bumperMove") this.canvas.style.cursor = "grab";
+        else this.canvas.style.cursor = "pointer";
+      });
+
+      const endDrag = (e) => {
+        if (this.dragState) {
+          this.dragState = null;
+          this.canvas.style.cursor = "default";
+          if (
+            e &&
+            e.type !== "lostpointercapture" &&
+            e.pointerId !== undefined &&
+            this.canvas.hasPointerCapture(e.pointerId)
+          ) {
+            this.canvas.releasePointerCapture(e.pointerId);
+          }
+        }
+      };
+      this.canvas.addEventListener("pointerup", endDrag);
+      this.canvas.addEventListener("pointercancel", endDrag);
+      this.canvas.addEventListener("lostpointercapture", endDrag);
+
+      this.canvas.addEventListener(
+        "wheel",
+        (e) => {
+          if (this.screen !== "gameplay" || this.inVictoryAnim || !this.level) return;
+          e.preventDefault();
+          const step = (e.deltaY > 0 ? 2 : -2) * (Math.PI / 180);
+          this.nudgeSelectedAngle(step);
+        },
+        { passive: false }
+      );
+    }
+
+    _bindKeyboardEvents() {
+      window.addEventListener("keydown", (e) => {
+        const key = e.key.toLowerCase();
+        const target = e.target;
+        const isEditable = target && (
+          target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)
+        );
+        const isButton = target && (
+          target.tagName === "BUTTON" || (target.closest && target.closest("button"))
+        );
+        const movementKey = /^( |arrow(left|right|up|down)|[wasdqe])$/.test(key);
+        if ((isEditable && key !== "escape") || (isButton && movementKey)) {
+          return;
+        }
+        this.keysDown.add(key);
+        if (e.repeat) return;
+
+        if (key === "m") {
+          Audio.toggleMute();
+          this._syncSoundIcons();
+          return;
+        }
+
+        if (key === "escape" && this.el.modalHowto.classList.contains("screen--active")) {
+          this.closeModal("howto");
+          return;
+        }
+        if (key === "escape" && this.el.modalSettings.classList.contains("screen--active")) {
+          this.closeModal("settings");
+          return;
+        }
+
+        if (key === "escape" || key === " ") {
+          if (this.screen === "gameplay" || this.screen === "paused") {
+            e.preventDefault();
+            this.togglePause();
+          }
+          return;
+        }
+
+        if (this.screen !== "gameplay" || this.inVictoryAnim || !this.level) return;
+
+        if (key === "r") {
+          this.startLevel(this.level.id);
+          return;
+        }
+
+        if (key === "tab") {
+          e.preventDefault();
+          this._cycleSelection();
+        }
+      });
+
+      window.addEventListener("keyup", (e) => {
+        this.keysDown.delete(e.key.toLowerCase());
+      });
+      window.addEventListener("blur", () => {
+        this.keysDown.clear();
+        this.dragState = null;
+        this.canvas.style.cursor = "default";
+      });
+    }
+
+    _cycleSelection() {
+      if (!this.level) return;
+      const selectable = ["collimator"].concat(
+        this.level.bumpers.filter((b) => b.movable).map((b) => b.id)
+      );
+      const idx = selectable.indexOf(this.selectedId);
+      this.selectedId = selectable[(idx + 1) % selectable.length];
+      this._updateSelectedLabel();
+      Audio.playClick();
+    }
+
+    _updateSelectedLabel() {
+      if (!this.level) return;
+      if (this.selectedId === "collimator") {
+        this.el.hudSelectedLabel.textContent = "Selected: Hyphae Collimator";
+      } else {
+        const b = this.level.bumpers.find((x) => x.id === this.selectedId);
+        this.el.hudSelectedLabel.textContent = `Selected: ${b ? b.label : "Crystal Bumper"}`;
+      }
+    }
+
+    _hitTestWorld(wx, wy) {
+      const col = this.level.collimator;
+      if (Math.hypot(wx - col.x, wy - col.y) <= col.radius + 26) {
+        return { type: "collimator", id: "collimator" };
+      }
+
+      // Check movable bumpers (grips first, then body)
+      for (let i = this.level.bumpers.length - 1; i >= 0; i--) {
+        const b = this.level.bumpers[i];
+        if (!b.movable) continue;
+        const ep = Physics.getBumperEndpoints(b);
+
+        if (Math.hypot(wx - ep.ax, wy - ep.ay) <= 22) {
