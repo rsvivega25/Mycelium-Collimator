@@ -1,4 +1,4 @@
-﻿(function (global) {
+(function (global) {
   "use strict";
 
   const PROGRESS_STORAGE_KEY = "mycelium_collimator_progress_v1";
@@ -171,7 +171,7 @@
       ],
       tutorialHints: {
         initial: "Route beams down to the Floor Anchor, then chain through both movable bumpers into the shielded alcove.",
-        hitFirstBumper: "Minimum 3 reflections required â€” guide beams across the upper and lower bumpers.",
+        hitFirstBumper: "Minimum 3 reflections required — guide beams across the upper and lower bumpers.",
         partialTarget: "Aperture partially lit! Fine-tune your bumper angles so all 3 rays enter cleanly.",
         directBlocked: "Insufficient bounces! At least 3 reflections are required for the Deep Mycelium aperture.",
         sporeHit: "Patrolling spore collision! Route around the moving spore zones.",
@@ -188,3 +188,98 @@
   }
 
   function loadProgress() {
+    try {
+      const raw = localStorage.getItem(PROGRESS_STORAGE_KEY);
+      if (!raw) return getDefaultProgress();
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return getDefaultProgress();
+      }
+      const savedStats = parsed.stats && typeof parsed.stats === "object" && !Array.isArray(parsed.stats)
+        ? parsed.stats
+        : {};
+      const stats = {};
+      LEVELS.forEach((level) => {
+        const saved = savedStats[level.id];
+        if (!saved || typeof saved !== "object" || Array.isArray(saved)) return;
+        const bestScore = Number(saved.bestScore);
+        const bestTime = saved.bestTime === null ? null : Number(saved.bestTime);
+        stats[level.id] = {
+          completed: saved.completed === true,
+          bestScore: Number.isFinite(bestScore) ? Math.max(0, bestScore) : 0,
+          bestTime: bestTime === null || (Number.isFinite(bestTime) && bestTime >= 0)
+            ? bestTime
+            : null
+        };
+      });
+      return {
+        unlockedLevel: Math.max(1, Math.min(LEVELS.length, Number(parsed.unlockedLevel) || 1)),
+        stats
+      };
+    } catch (_) {
+      return getDefaultProgress();
+    }
+  }
+
+  function saveProgress(progress) {
+    try {
+      localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(progress));
+    } catch (_) {
+      // Ignore storage errors
+    }
+  }
+
+  function recordLevelWin(levelId, score, elapsedSeconds) {
+    const prog = loadProgress();
+    if (levelId >= prog.unlockedLevel && levelId < LEVELS.length) {
+      prog.unlockedLevel = levelId + 1;
+    }
+    const prev = prog.stats[levelId] || { bestScore: 0, bestTime: null, completed: false };
+    prog.stats[levelId] = {
+      completed: true,
+      bestScore: Math.max(prev.bestScore || 0, score),
+      bestTime: prev.bestTime === null ? elapsedSeconds : Math.min(prev.bestTime, elapsedSeconds)
+    };
+    saveProgress(prog);
+    return prog;
+  }
+
+  function resetProgress() {
+    const def = getDefaultProgress();
+    saveProgress(def);
+    return def;
+  }
+
+  function cloneLevelState(levelId) {
+    const template = LEVELS.find((l) => l.id === levelId) || LEVELS[0];
+    return {
+      id: template.id,
+      code: template.code,
+      name: template.name,
+      difficulty: template.difficulty,
+      timeLimit: template.timeLimit,
+      minBounces: template.minBounces,
+      lockDuration: template.lockDuration,
+      tutorialHints: template.tutorialHints,
+      decorMushrooms: template.decorMushrooms,
+      collimator: Object.assign({}, template.collimator),
+      target: Object.assign({}, template.target),
+      bumpers: template.bumpers.map((b) => Object.assign({}, b)),
+      spores: template.spores.map((s) => ({
+        id: s.id,
+        x: s.x,
+        y: s.y,
+        r: s.r,
+        motion: s.motion ? Object.assign({}, s.motion) : null
+      }))
+    };
+  }
+
+  global.MyceliumLevels = {
+    LEVELS,
+    loadProgress,
+    recordLevelWin,
+    resetProgress,
+    cloneLevelState
+  };
+})(window);
