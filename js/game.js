@@ -1,4 +1,4 @@
-﻿(function (global) {
+(function (global) {
   "use strict";
 
   const Physics = global.MyceliumPhysics;
@@ -334,7 +334,7 @@
               ${bestMeta}
             </div>
             <button class="btn ${unlocked ? "btn-primary" : "btn-ghost"} level-play-btn" type="button" ${unlocked ? "" : "disabled"} style="width: 100%;">
-              ${unlocked ? (stat && stat.completed ? "Replay Sector" : "Enter Sector") : "Locked â€” Complete Level 1"}
+              ${unlocked ? (stat && stat.completed ? "Replay Sector" : "Enter Sector") : "Locked — Complete Level 1"}
             </button>
           </div>
         `;
@@ -584,3 +584,297 @@
         const ep = Physics.getBumperEndpoints(b);
 
         if (Math.hypot(wx - ep.ax, wy - ep.ay) <= 22) {
+          return { type: "bumperRotate", id: b.id, bumper: b, endSign: -1 };
+        }
+        if (Math.hypot(wx - ep.bx, wy - ep.by) <= 22) {
+          return { type: "bumperRotate", id: b.id, bumper: b, endSign: 1 };
+        }
+        if (Physics.distPointToSegment(wx, wy, ep.ax, ep.ay, ep.bx, ep.by) <= 20) {
+          return { type: "bumperMove", id: b.id, bumper: b };
+        }
+      }
+      return null;
+    }
+
+    _aimCollimatorAt(wx, wy) {
+      const col = this.level.collimator;
+      const ang = Math.atan2(wy - col.y, wx - col.x);
+      col.angle = Physics.normalizeAngle(ang);
+    }
+
+    _rotateBumperToward(bumper, wx, wy, endSign) {
+      let ang = Math.atan2(wy - bumper.y, wx - bumper.x);
+      if (endSign < 0) ang += Math.PI;
+      bumper.angle = Physics.normalizeAngle(ang);
+    }
+
+    _moveBumperTo(bumper, x, y) {
+      const b = Physics.PLAY_BOUNDS;
+      const halfLength = bumper.length * 0.5;
+      const halfWidth = 12;
+      const padX = Math.abs(Math.cos(bumper.angle)) * halfLength
+        + Math.abs(Math.sin(bumper.angle)) * halfWidth;
+      const padY = Math.abs(Math.sin(bumper.angle)) * halfLength
+        + Math.abs(Math.cos(bumper.angle)) * halfWidth;
+      let nx = Physics.clamp(x, b.minX + padX, b.maxX - padX);
+      let ny = Physics.clamp(y, b.minY + padY, b.maxY - padY);
+
+      // Keep clear of Collimator and Target centers
+      const col = this.level.collimator;
+      const dc = Math.hypot(nx - col.x, ny - col.y);
+      if (dc < col.radius + 54) {
+        const ang = Math.atan2(ny - col.y, nx - col.x) || 0;
+        nx = col.x + Math.cos(ang) * (col.radius + 54);
+        ny = col.y + Math.sin(ang) * (col.radius + 54);
+      }
+
+      const tgt = this.level.target;
+      const dt = Math.hypot(nx - tgt.x, ny - tgt.y);
+      if (dt < 75) {
+        const ang = Math.atan2(ny - tgt.y, nx - tgt.x) || 0;
+        nx = tgt.x + Math.cos(ang) * 75;
+        ny = tgt.y + Math.sin(ang) * 75;
+      }
+
+      bumper.x = Physics.clamp(nx, b.minX + padX, b.maxX - padX);
+      bumper.y = Physics.clamp(ny, b.minY + padY, b.maxY - padY);
+    }
+
+    nudgeSelectedAngle(deltaRad) {
+      if (!this.level || this.inVictoryAnim) return;
+      if (this.selectedId === "collimator") {
+        this.level.collimator.angle = Physics.normalizeAngle(this.level.collimator.angle + deltaRad);
+      } else {
+        const bumper = this.level.bumpers.find((b) => b.id === this.selectedId && b.movable);
+        if (bumper) bumper.angle = Physics.normalizeAngle(bumper.angle + deltaRad);
+      }
+    }
+
+    _handleHeldKeys(dt) {
+      if (this.screen !== "gameplay" || this.inVictoryAnim || !this.level) return;
+      const fine = this.keysDown.has("shift") ? 0.35 : 1.0;
+      const rotSpeed = 1.25 * fine * dt;
+      const moveSpeed = 180 * fine * dt;
+
+      if (this.keysDown.has("q") || this.keysDown.has("arrowleft") || this.keysDown.has("a")) {
+        if (this.selectedId === "collimator" || this.keysDown.has("q")) {
+          this.nudgeSelectedAngle(-rotSpeed);
+        } else {
+          const b = this.level.bumpers.find((x) => x.id === this.selectedId && x.movable);
+          if (b) this._moveBumperTo(b, b.x - moveSpeed, b.y);
+        }
+      }
+      if (this.keysDown.has("e") || this.keysDown.has("arrowright") || this.keysDown.has("d")) {
+        if (this.selectedId === "collimator" || this.keysDown.has("e")) {
+          this.nudgeSelectedAngle(rotSpeed);
+        } else {
+          const b = this.level.bumpers.find((x) => x.id === this.selectedId && x.movable);
+          if (b) this._moveBumperTo(b, b.x + moveSpeed, b.y);
+        }
+      }
+      if (this.keysDown.has("arrowup") || this.keysDown.has("w")) {
+        if (this.selectedId === "collimator") {
+          this.nudgeSelectedAngle(-rotSpeed);
+        } else {
+          const b = this.level.bumpers.find((x) => x.id === this.selectedId && x.movable);
+          if (b) this._moveBumperTo(b, b.x, b.y - moveSpeed);
+        }
+      }
+      if (this.keysDown.has("arrowdown") || this.keysDown.has("s")) {
+        if (this.selectedId === "collimator") {
+          this.nudgeSelectedAngle(rotSpeed);
+        } else {
+          const b = this.level.bumpers.find((x) => x.id === this.selectedId && x.movable);
+          if (b) this._moveBumperTo(b, b.x, b.y + moveSpeed);
+        }
+      }
+    }
+
+    _loop(now) {
+      this.framePending = false;
+      const rawDt = (now - this.lastFrameTime) / 1000;
+      this.lastFrameTime = now;
+      const dt = Math.min(rawDt, 0.05);
+
+      this.renderer.updateParticles(dt);
+
+      if (this.screen === "gameplay" && this.level) {
+        this._updateGameplay(dt, now);
+      }
+
+      this.renderer.render({
+        mode: this.screen === "gameplay" || this.screen === "paused" || this.screen === "victory" || this.screen === "gameover"
+          ? "gameplay"
+          : "menu",
+        level: this.level,
+        trace: this.trace,
+        time: now * 0.001,
+        simTime: this.simTime,
+        selectedId: this.selectedId,
+        hoverId: this.hoverId,
+        showGuides: this.showGuides,
+        lockProgress: this.level ? Physics.clamp(this.lockTimer / this.level.lockDuration, 0, 1) : 0,
+        victoryAnim: this.inVictoryAnim
+      });
+
+      if (!document.hidden) {
+        this.framePending = true;
+        requestAnimationFrame(this._loop);
+      }
+    }
+
+    _updateGameplay(dt, nowMs) {
+      this._handleHeldKeys(dt);
+
+      if (this.inVictoryAnim) {
+        this.victoryAnimTimer += dt;
+        if (Math.random() < 0.45) {
+          this.renderer.spawnBurst(
+            this.level.target.x + (Math.random() - 0.5) * 60,
+            this.level.target.y + (Math.random() - 0.5) * 40,
+            Math.random() < 0.5 ? "#38f99a" : "#00f5d4",
+            6,
+            135
+          );
+        }
+        if (this.victoryAnimTimer >= 0.95) {
+          this._finishVictory();
+        }
+        return;
+      }
+
+      this.simTime += dt;
+      this.elapsedTime += dt;
+
+      if (this.level.timeLimit !== null) {
+        this.remainingTime = Math.max(0, this.remainingTime - dt);
+        if (this.remainingTime <= 0) {
+          Audio.playGameOver();
+          this.showScreen("gameover");
+          return;
+        }
+      }
+
+      this.trace = Physics.traceAllBeams({
+        collimator: this.level.collimator,
+        bumpers: this.level.bumpers,
+        spores: this.level.spores,
+        target: this.level.target,
+        minBounces: this.level.minBounces,
+        simTime: this.simTime
+      });
+
+      // Audio + particles on beam changes
+      if (this.trace.alignedCount > this.prevAlignedCount) {
+        Audio.playBeamLock(this.trace.alignedCount);
+        this.renderer.spawnBurst(this.level.target.x, this.level.target.y, "#38f99a", 10, 85);
+      }
+      this.prevAlignedCount = this.trace.alignedCount;
+
+      if (this.trace.anySporeHit && nowMs - this.lastSporeBurstTime > 380) {
+        this.lastSporeBurstTime = nowMs;
+        Audio.playSporeHit();
+        this.trace.beams.forEach((b) => {
+          const last = b.segments[b.segments.length - 1];
+          if (last && last.kind === "spore") {
+            this.renderer.spawnBurst(last.x2, last.y2, "#c77dff", 6, 55);
+          }
+        });
+      }
+
+      // Resonance lock progression
+      if (this.trace.alignedCount === this.trace.totalBeams && this.trace.totalBeams > 0) {
+        this.lockTimer += dt;
+        if (this.lockTimer >= this.level.lockDuration) {
+          this.inVictoryAnim = true;
+          this.victoryAnimTimer = 0;
+          Audio.playVictory();
+          this.renderer.spawnBurst(this.level.target.x, this.level.target.y, "#00f5d4", 28, 175);
+        }
+      } else {
+        this.lockTimer = Math.max(0, this.lockTimer - dt * 2.5);
+      }
+
+      this._updateHud();
+    }
+
+    _updateHud() {
+      if (!this.level || !this.trace) return;
+
+      const shownTime = this.level.timeLimit !== null ? Math.ceil(this.remainingTime) : Math.floor(this.elapsedTime);
+      this.el.hudTimerValue.textContent = this._formatTime(shownTime);
+      this.el.hudTimerBox.classList.toggle(
+        "hud-timer--urgent",
+        this.level.timeLimit !== null && this.remainingTime <= 20
+      );
+
+      // Pips & progress
+      const pips = this.el.hudBeamPips.children;
+      for (let i = 0; i < pips.length; i++) {
+        pips[i].classList.toggle("active", i < this.trace.alignedCount);
+      }
+      this.el.hudProgressText.textContent = `${this.trace.alignedCount} / ${this.trace.totalBeams}`;
+
+      const lockPct = Physics.clamp((this.lockTimer / this.level.lockDuration) * 100, 0, 100);
+      this.el.hudLockBar.style.width = `${lockPct}%`;
+
+      // Contextual feedback banner
+      const hints = this.level.tutorialHints;
+      let msg = hints.initial;
+      let cls = "";
+      const anyBounced = this.trace.beams.some((b) => b.bounces > 0);
+
+      if (this.trace.alignedCount === this.trace.totalBeams) {
+        msg = hints.locking;
+        cls = "state-success";
+      } else if (this.trace.alignedCount > 0) {
+        msg = hints.partialTarget;
+        cls = "state-success";
+      } else if (this.trace.anyDirectBlocked) {
+        msg = hints.directBlocked;
+        cls = "state-warn";
+      } else if (this.trace.anySporeHit && !anyBounced) {
+        msg = hints.sporeHit;
+        cls = "state-warn";
+      } else if (anyBounced) {
+        msg = hints.hitFirstBumper;
+      }
+
+      this.el.hudFeedbackText.textContent = msg;
+      this.el.hudFeedbackBanner.className = "hud-feedback-banner" + (cls ? " " + cls : "");
+    }
+
+    _finishVictory() {
+      const timeSpent = Math.max(1, Math.round(this.elapsedTime));
+      const timeBonus = this.level.timeLimit
+        ? Math.round(this.remainingTime * 15)
+        : Math.max(100, 750 - timeSpent * 8);
+      const bounceBonus = this.trace.maxBounces * 150;
+      const score = 1000 + timeBonus + bounceBonus;
+
+      Levels.recordLevelWin(this.level.id, score, timeSpent);
+      this.renderLevelCards();
+
+      const isFinal = this.level.id >= Levels.LEVELS.length;
+      this.el.victoryTitle.textContent = isFinal ? "Deep Mycelium Restored!" : "Level Complete!";
+      this.el.victoryMessage.textContent = isFinal
+        ? "You mastered the subterranean collimator network and completed all sectors!"
+        : `All ${this.trace.totalBeams} parallel sporelight rays aligned into the Target Aperture.`;
+      this.el.victoryScore.textContent = score.toLocaleString();
+      this.el.victoryTime.textContent = this._formatTime(timeSpent);
+      this.el.victoryBounces.textContent = String(this.trace.maxBounces);
+      this.el.btnVictoryNext.textContent = isFinal ? "Replay From Level 1" : "Next Level →";
+
+      this.showScreen("victory");
+    }
+
+    _formatTime(totalSec) {
+      const s = Math.max(0, Math.floor(totalSec));
+      const mins = Math.floor(s / 60);
+      const secs = s % 60;
+      return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+    }
+  }
+
+  global.MyceliumGame = MyceliumGame;
+})(window);
